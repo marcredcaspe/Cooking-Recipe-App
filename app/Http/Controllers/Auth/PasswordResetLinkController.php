@@ -40,13 +40,15 @@ class PasswordResetLinkController extends Controller
             $request->only('email')
         );
 
-        if ($status != Password::RESET_LINK_SENT) {
+        // Always answer the same way so the form cannot be used to find out
+        // which e-mail addresses have accounts (prevents user enumeration).
+        if ($status === Password::RESET_THROTTLED) {
             throw ValidationException::withMessages([
                 'email' => [__($status)],
             ]);
         }
 
-        return back()->with('status', __($status));
+        return back()->with('status', 'If that e-mail has an account, a reset link is on its way. (In this local setup the link is written to storage/logs/laravel.log.)');
     }
 }
 

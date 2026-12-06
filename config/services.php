@@ -2,6 +2,12 @@
 
 return [
 
+    'mealdb' => [
+        'base_url' => env('MEALDB_BASE_URL', 'https://www.themealdb.com/api/json/v1/1'),
+        'timeout' => (int) env('MEALDB_TIMEOUT', 8),
+        'ca_bundle' => env('MEALDB_CA_BUNDLE'),
+    ],
+
     /*
     |--------------------------------------------------------------------------
     | Third Party Services

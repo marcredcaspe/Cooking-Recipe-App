@@ -7,43 +7,43 @@ use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
 {
-    /**
-     * The root template that's loaded on the first page visit.
-     *
-     * @see https://inertiajs.com/server-side-setup#root-template
-     *
-     * @var string
-     */
     protected $rootView = 'app';
 
-    /**
-     * Determines the current asset version.
-     *
-     * @see https://inertiajs.com/asset-versioning
-     */
     public function version(Request $request): ?string
     {
         return parent::version($request);
     }
 
     /**
-     * Define the props that are shared by default.
-     *
-     * @see https://inertiajs.com/shared-data
+     * Data every page receives. Only the fields the UI needs are shared,
+     * so nothing sensitive (password hash, tokens) can leak to the browser.
      *
      * @return array<string, mixed>
      */
     public function share(Request $request): array
     {
+        $user = $request->user();
+
         return [
             ...parent::share($request),
+            'appName' => config('app.name'),
             'auth' => [
-                'user' => $request->user(),
+                'user' => $user ? $user->only(['id', 'name', 'email']) : null,
             ],
-            'flash' => [
-                'message' => fn () => $request->session()->get('flash.message'),
-                'error' => fn () => $request->session()->get('flash.error'),
-            ],
+            'flash' => function () use ($request) {
+                $session = $request->session();
+                $message = null;
+
+                foreach (['success', 'error', 'info'] as $type) {
+                    if ($session->has($type)) {
+                        $message = ['type' => $type, 'text' => (string) $session->get($type)];
+                        break;
+                    }
+                }
+
+                // A fresh id makes the toast re-appear even if the text repeats.
+                return $message ? $message + ['id' => uniqid('', true)] : null;
+            },
         ];
     }
 }

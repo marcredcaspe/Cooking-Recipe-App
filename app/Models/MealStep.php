@@ -2,26 +2,20 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class MealStep extends Model
 {
-    use HasFactory;
-
     protected $table = 'Meal_Steps';
 
     public $timestamps = false;
 
-    protected $fillable = [
-        'meal_id',
-        'step_number',
-        'step_description',
-    ];
+    /** @var list<string> */
+    protected $fillable = ['meal_id', 'step_number', 'step_description'];
 
-    public function meal()
+    public function meal(): BelongsTo
     {
         return $this->belongsTo(Meal::class, 'meal_id', 'meal_id');
     }
 }
-

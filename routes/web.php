@@ -1,40 +1,68 @@
 <?php
 
 use App\Http\Controllers\MealController;
+use App\Http\Controllers\MediaController;
 use App\Http\Controllers\UserContentController;
 use Illuminate\Support\Facades\Route;
 
-// Public routes
-Route::get('/', [MealController::class, 'index'])->name('welcome');
+/*
+|--------------------------------------------------------------------------
+| Web routes
+|--------------------------------------------------------------------------
+| Public: browsing and reading recipes.
+| Signed-in: creating/editing your recipes, favourites, "My Kitchen".
+| The old /meal/test, /users, /meals routes were removed: they let any
+| signed-in user create users or overwrite other accounts.
+*/
 
-// Include authentication routes
-require __DIR__.'/auth.php';
+// Recipe ids: TheMealDB numeric ids or our own "U" + 9 characters.
+Route::pattern('mealId', '[A-Za-z0-9]{1,10}');
 
-// Protected routes (require authentication)
-Route::middleware(['auth'])->group(function () {
-    // Dashboard/Favorites Page (Read/View)
+Route::get('/', [MealController::class, 'home'])->name('home');
+Route::redirect('/welcome', '/');
+
+Route::get('/recipes', [MealController::class, 'index'])
+    ->middleware('throttle:60,1')
+    ->name('recipes.index');
+
+Route::get('/recipes/random', [MealController::class, 'random'])
+    ->middleware('throttle:20,1')
+    ->name('recipes.random');
+
+Route::middleware('auth')->group(function () {
     Route::get('/dashboard', [UserContentController::class, 'index'])->name('dashboard');
 
-    // Random recipe
-    Route::get('/dashboard/random-recipe', [UserContentController::class, 'randomRecipe'])->name('dashboard.random');
+    Route::get('/recipes/create', [MealController::class, 'create'])->name('recipes.create');
+    Route::post('/recipes', [MealController::class, 'store'])
+        ->middleware('throttle:20,1')
+        ->name('recipes.store');
+    Route::get('/recipes/{mealId}/edit', [MealController::class, 'edit'])->name('recipes.edit');
+    Route::put('/recipes/{mealId}', [MealController::class, 'update'])
+        ->middleware('throttle:30,1')
+        ->name('recipes.update');
+    Route::delete('/recipes/{mealId}', [MealController::class, 'destroy'])->name('recipes.destroy');
 
-    // CRUD Endpoints (Create, Update, Delete)
-    Route::post('/favorites', [UserContentController::class, 'store'])->name('favorites.store');
-    Route::delete('/favorites/{mealId}', [UserContentController::class, 'destroy'])->name('favorites.destroy');
-
-    // Meal details page
-    Route::get('/meal/{mealId}', [MealController::class, 'show'])->name('meal.details');
-
-    // Recipe CRUD operations
-    Route::post('/recipes', [MealController::class, 'storeRecipe'])->name('recipes.store');
-    Route::put('/recipes/{mealId}', [MealController::class, 'updateRecipe'])->name('recipes.update');
-    Route::delete('/recipes/{mealId}', [MealController::class, 'deleteRecipe'])->name('recipes.delete');
+    Route::post('/favorites/{mealId}', [UserContentController::class, 'store'])
+        ->middleware('throttle:60,1')
+        ->name('favorites.store');
+    Route::patch('/favorites/{mealId}', [UserContentController::class, 'update'])
+        ->middleware('throttle:60,1')
+        ->name('favorites.update');
+    Route::delete('/favorites/{mealId}', [UserContentController::class, 'destroy'])
+        ->middleware('throttle:60,1')
+        ->name('favorites.destroy');
 });
 
-// Legacy/test routes - PROTECTED (require authentication)
-Route::middleware(['auth'])->group(function () {
-    Route::post('/users', [MealController::class, 'storeUser'])->name('users.store');
-    Route::post('/meals', [MealController::class, 'storeMeal'])->name('meals.store');
-    Route::get('/meal/test', [MealController::class, 'testForm'])->name('meal.test');
-    Route::post('/meal/test-submit', [MealController::class, 'testSubmit'])->name('meal.testSubmit');
-});
+Route::get('/recipes/{mealId}', [MealController::class, 'show'])
+    ->middleware('throttle:120,1')
+    ->name('recipes.show');
+
+// Backwards compatible link from the old version of the app.
+Route::get('/meal/{mealId}', [MealController::class, 'legacyShow']);
+
+// Uploaded recipe photos (no storage:link needed).
+Route::get('/media/{path}', [MediaController::class, 'show'])
+    ->where('path', 'recipes/[A-Za-z0-9]{20,64}\.(?:jpg|jpeg|png|webp)')
+    ->name('media.show');
+
+require __DIR__.'/auth.php';

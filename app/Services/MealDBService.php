@@ -3,275 +3,319 @@
 namespace App\Services;
 
 use App\Models\Meal;
-use App\Models\MealIngredient;
-use App\Models\MealStep;
+use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Str;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
+/**
+ * Thin, defensive client for TheMealDB (https://www.themealdb.com).
+ *
+ * - TLS verification stays ON (the old code disabled it).
+ * - Every call has a timeout, so a slow API can no longer hang a page
+ *   for 30 seconds.
+ * - Parameters are passed as query arrays, so user input is URL-encoded.
+ * - Failures are logged and return empty results; the UI tells the user
+ *   that online recipes are unavailable instead of crashing.
+ */
 class MealDBService
 {
-    /**
-     * Cache duration in minutes for API responses.
-     */
-    private const CACHE_DURATION = 60; // 1 hour
+    private const CACHE_MINUTES = 60;
 
-    /**
-     * Create an HTTP client with SSL verification disabled for development.
-     * Note: This should only be used in development. For production, configure proper SSL certificates.
-     */
-    private function httpClient()
+    private bool $lastCallFailed = false;
+
+    public function lastCallFailed(): bool
     {
-        return Http::withoutVerifying();
+        return $this->lastCallFailed;
     }
 
     /**
-     * Fetch a meal from TheMealDB API by ID with caching.
+     * Search TheMealDB by name. Returns lightweight summaries.
+     *
+     * @return list<array<string, mixed>>
      */
-    public function fetchMealById(string $mealId): ?array
+    public function search(string $term): array
     {
-        $cacheKey = "meal_api_id_{$mealId}";
+        $term = trim($term);
+        if ($term === '') {
+            return [];
+        }
 
-        return Cache::remember($cacheKey, now()->addMinutes(self::CACHE_DURATION), function () use ($mealId) {
-            $response = $this->httpClient()->get("https://www.themealdb.com/api/json/v1/1/lookup.php?i={$mealId}");
+        $meals = $this->cached('search.'.md5(mb_strtolower($term)), 'search.php', ['s' => $term]);
 
-            if (!$response->successful() || empty($response->json()['meals'])) {
-                return null;
-            }
+        return array_map(fn (array $m) => $this->summary($m), $meals);
+    }
 
-            return $response->json()['meals'][0];
+    /**
+     * List meals in a category (TheMealDB only returns id, name, picture here).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function byCategory(string $category): array
+    {
+        $meals = $this->cached('category.'.md5($category), 'filter.php', ['c' => $category]);
+
+        return array_map(fn (array $m) => $this->summary($m + ['strCategory' => $category]), $meals);
+    }
+
+    /**
+     * Category names, cached for a day.
+     *
+     * @return list<string>
+     */
+    public function categories(): array
+    {
+        $key = 'mealdb.categories';
+
+        if ($cached = Cache::get($key)) {
+            return $cached;
+        }
+
+        $rows = $this->get('list.php', ['c' => 'list']);
+        $names = collect($rows)->pluck('strCategory')->filter()->values()->all();
+
+        if ($names) {
+            Cache::put($key, $names, now()->addDay());
+        }
+
+        return $names;
+    }
+
+    /**
+     * Full meal record by id, or null.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function find(string $id): ?array
+    {
+        if (! ctype_digit($id)) {
+            return null;
+        }
+
+        $meals = $this->cached('meal.'.$id, 'lookup.php', ['i' => $id]);
+
+        return $meals[0] ?? null;
+    }
+
+    /**
+     * A random full meal record (never cached), or null.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function random(): ?array
+    {
+        return $this->get('random.php')[0] ?? null;
+    }
+
+    /**
+     * Save (or refresh) an API meal and its ingredients/steps locally so it
+     * can be favourited and viewed offline.
+     *
+     * @param  array<string, mixed>  $api
+     */
+    public function persist(array $api): Meal
+    {
+        return DB::transaction(function () use ($api) {
+            $meal = Meal::updateOrCreate(
+                ['meal_id' => (string) $api['idMeal']],
+                [
+                    'title' => mb_substr((string) $api['strMeal'], 0, 100),
+                    'thumbnail' => $this->safeUrl($api['strMealThumb'] ?? null),
+                    'source' => Meal::SOURCE_API,
+                    'category' => $api['strCategory'] ?? null,
+                    'area' => $api['strArea'] ?? null,
+                    'youtube_url' => $this->safeUrl($api['strYoutube'] ?? null),
+                    'source_url' => $this->safeUrl($api['strSource'] ?? null),
+                    'user_id' => null,
+                ]
+            );
+
+            $meal->ingredients()->delete();
+            $meal->ingredients()->createMany(
+                collect($this->ingredients($api))
+                    ->map(fn ($text, $i) => ['position' => $i, 'ingredient' => $text])
+                    ->all()
+            );
+
+            $meal->steps()->delete();
+            $meal->steps()->createMany(
+                collect($this->steps($api['strInstructions'] ?? ''))
+                    ->map(fn ($text, $i) => ['step_number' => $i + 1, 'step_description' => $text])
+                    ->all()
+            );
+
+            return $meal->fresh(['ingredients', 'steps', 'creator']);
         });
     }
 
     /**
-     * Search meals by name with caching.
+     * @param  array<string, mixed>  $api
+     * @return list<string>
      */
-    public function searchMeals(string $query): array
+    public function ingredients(array $api): array
     {
-        $cacheKey = 'meal_api_search_' . md5(strtolower(trim($query)));
-
-        return Cache::remember($cacheKey, now()->addMinutes(self::CACHE_DURATION), function () use ($query) {
-            $response = $this->httpClient()->get("https://www.themealdb.com/api/json/v1/1/search.php?s={$query}");
-
-            if (!$response->successful()) {
-                return [];
-            }
-
-            return $response->json()['meals'] ?? [];
-        });
-    }
-
-    /**
-     * Fetch a random meal from TheMealDB API.
-     * Note: Random meals are not cached since they should be different each time.
-     * However, we cache the response for a short time to handle rapid requests.
-     */
-    public function fetchRandomMeal(): ?array
-    {
-        // Use a short cache (5 minutes) to prevent API abuse on rapid clicks
-        // but still allow getting different random meals
-        $cacheKey = 'meal_api_random_' . now()->format('Y-m-d-H-i'); // Changes every minute
-
-        return Cache::remember($cacheKey, now()->addMinutes(5), function () {
-            $response = $this->httpClient()->get("https://www.themealdb.com/api/json/v1/1/random.php");
-
-            if (!$response->successful() || empty($response->json()['meals'])) {
-                return null;
-            }
-
-            return $response->json()['meals'][0];
-        });
-    }
-
-    /**
-     * Format API meal data for display (extract ingredients and steps).
-     */
-    public function formatMealForDisplay(array $apiMeal): array
-    {
-        // Extract ingredients
-        $ingredients = [];
+        $out = [];
         for ($i = 1; $i <= 20; $i++) {
-            $ingredient = $apiMeal["strIngredient{$i}"] ?? null;
-            $measure = $apiMeal["strMeasure{$i}"] ?? null;
+            $name = trim((string) ($api["strIngredient{$i}"] ?? ''));
+            $measure = trim((string) ($api["strMeasure{$i}"] ?? ''));
 
-            if (!empty($ingredient)) {
-                $ingredients[] = [
-                    'ingredient' => trim("{$measure} {$ingredient}"),
-                ];
+            if ($name !== '') {
+                $out[] = mb_substr(trim("{$measure} {$name}"), 0, 255);
             }
         }
 
-        // Extract instructions as steps
-        $steps = [];
-        if (!empty($apiMeal['strInstructions'])) {
-            $instructionLines = preg_split('/\r\n|\r|\n/', $apiMeal['strInstructions']);
-            $instructionLines = collect($instructionLines)
-                ->map(fn ($step) => trim($step))
-                ->filter()
-                // Filter out step labels like "step 1", "step 2", "**step 1**", "1.", "2.", etc.
-                ->filter(function ($line) {
-                    $lineLower = strtolower($line);
-                    // Remove markdown bold markers for checking
-                    $lineClean = preg_replace('/\*\*/', '', $lineLower);
-                    $lineClean = trim($lineClean);
-                    
-                    // Skip if line is just a step label
-                    if (preg_match('/^step\s+\d+$/i', $lineClean)) {
-                        return false;
-                    }
-                    // Skip if line is just a number with period (like "1.", "2.")
-                    if (preg_match('/^\d+\.\s*$/', $lineClean)) {
-                        return false;
-                    }
-                    // Skip if line is just "step 1", "step 2" etc. (case insensitive)
-                    if (preg_match('/^step\s+\d+\.?\s*$/i', $lineClean)) {
-                        return false;
-                    }
-                    
-                    return true;
-                })
-                ->values()
-                ->all();
+        return $out;
+    }
 
-            $steps = collect($instructionLines)->map(function ($step, $index) {
-                // Remove any leading numbers and periods (like "1. ", "2. ")
-                $step = preg_replace('/^\d+\.\s*/', '', $step);
-                // Remove markdown bold markers
-                $step = preg_replace('/\*\*/', '', $step);
-                // Remove "step X" patterns from the beginning
-                $step = preg_replace('/^step\s+\d+\.?\s*/i', '', $step);
-                $step = trim($step);
-                
-                return [
-                    'step_number' => $index + 1,
-                    'step_description' => $step,
-                ];
-            })->filter(fn ($step) => !empty($step['step_description']))->values()->all();
-        }
+    /**
+     * Split TheMealDB's free-text instructions into clean steps, dropping
+     * labels such as "STEP 1" or "1." that sit on their own line.
+     *
+     * @return list<string>
+     */
+    public function steps(string $instructions): array
+    {
+        return collect(preg_split('/\r\n|\r|\n/', $instructions) ?: [])
+            ->map(function (string $line) {
+                $line = str_replace('**', '', trim($line));
+                $line = preg_replace('/^(step\s*\d+[:.)-]?|\d+[.)])\s*/i', '', $line) ?? $line;
 
+                return trim($line);
+            })
+            ->filter(fn (string $line) => $line !== '')
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @param  array<string, mixed>  $m
+     * @return array<string, mixed>
+     */
+    private function summary(array $m): array
+    {
         return [
-            'meal_id' => $apiMeal['idMeal'],
-            'title' => $apiMeal['strMeal'],
-            'thumbnail' => $apiMeal['strMealThumb'],
-            'category' => $apiMeal['strCategory'] ?? null,
-            'area' => $apiMeal['strArea'] ?? null,
-            'instructions' => $apiMeal['strInstructions'] ?? null,
-            'youtube' => $apiMeal['strYoutube'] ?? null,
-            'source' => $apiMeal['strSource'] ?? null,
-            'ingredients' => $ingredients,
-            'steps' => $steps,
+            'meal_id' => (string) $m['idMeal'],
+            'title' => (string) $m['strMeal'],
+            'thumbnail_url' => $this->safeUrl($m['strMealThumb'] ?? null),
+            'category' => $m['strCategory'] ?? null,
+            'area' => $m['strArea'] ?? null,
+            'source' => Meal::SOURCE_API,
         ];
     }
 
-    /**
-     * Save a meal from TheMealDB API to the database.
-     */
-    public function saveMealFromAPI(array $apiMeal): Meal
+    private function safeUrl(?string $url): ?string
     {
-        $meal = Meal::updateOrCreate(
-            ['meal_id' => $apiMeal['idMeal']],
-            [
-                'title' => $apiMeal['strMeal'],
-                'thumbnail' => $apiMeal['strMealThumb'],
-                'source' => 'API',
-                'user_id' => null,
-            ]
-        );
+        $url = trim((string) $url);
 
-        // Save ingredients
-        $ingredients = [];
-        for ($i = 1; $i <= 20; $i++) {
-            $ingredient = $apiMeal["strIngredient{$i}"] ?? null;
-            $measure = $apiMeal["strMeasure{$i}"] ?? null;
-
-            if (!empty($ingredient)) {
-                $ingredients[] = trim("{$measure} {$ingredient}");
-            }
+        if ($url === '' || ! filter_var($url, FILTER_VALIDATE_URL)) {
+            return null;
         }
 
-        if (!empty($ingredients)) {
-            $meal->ingredients()->delete();
-            MealIngredient::insert(
-                collect($ingredients)->map(fn ($ingredient) => [
-                    'meal_id' => $meal->meal_id,
-                    'ingredient' => $ingredient,
-                ])->all()
-            );
-        }
+        $scheme = strtolower((string) parse_url($url, PHP_URL_SCHEME));
 
-        // Save instructions as steps
-        if (!empty($apiMeal['strInstructions'])) {
-            $steps = preg_split('/\r\n|\r|\n/', $apiMeal['strInstructions']);
-            $steps = collect($steps)
-                ->map(fn ($step) => trim($step))
-                ->filter()
-                // Filter out step labels like "step 1", "step 2", "**step 1**", "1.", "2.", etc.
-                ->filter(function ($line) {
-                    $lineLower = strtolower($line);
-                    // Remove markdown bold markers for checking
-                    $lineClean = preg_replace('/\*\*/', '', $lineLower);
-                    $lineClean = trim($lineClean);
-                    
-                    // Skip if line is just a step label
-                    if (preg_match('/^step\s+\d+$/i', $lineClean)) {
-                        return false;
-                    }
-                    // Skip if line is just a number with period (like "1.", "2.")
-                    if (preg_match('/^\d+\.\s*$/', $lineClean)) {
-                        return false;
-                    }
-                    // Skip if line is just "step 1", "step 2" etc. (case insensitive)
-                    if (preg_match('/^step\s+\d+\.?\s*$/i', $lineClean)) {
-                        return false;
-                    }
-                    
-                    return true;
-                })
-                ->map(function ($step) {
-                    // Remove any leading numbers and periods (like "1. ", "2. ")
-                    $step = preg_replace('/^\d+\.\s*/', '', $step);
-                    // Remove markdown bold markers
-                    $step = preg_replace('/\*\*/', '', $step);
-                    // Remove "step X" patterns from the beginning
-                    $step = preg_replace('/^step\s+\d+\.?\s*/i', '', $step);
-                    return trim($step);
-                })
-                ->filter(fn ($step) => !empty($step))
-                ->values()
-                ->all();
-
-            if (!empty($steps)) {
-                $meal->steps()->delete();
-                MealStep::insert(
-                    collect($steps)->map(fn ($step, $index) => [
-                        'meal_id' => $meal->meal_id,
-                        'step_number' => $index + 1,
-                        'step_description' => $step,
-                    ])->all()
-                );
-            }
-        }
-
-        return $meal->fresh(['ingredients', 'steps']);
+        return in_array($scheme, ['http', 'https'], true) ? mb_substr($url, 0, 255) : null;
     }
 
     /**
-     * Clear cache for a specific meal by ID.
+     * @param  array<string, string>  $query
+     * @return list<array<string, mixed>>
      */
-    public function clearMealCache(string $mealId): void
+    private function cached(string $key, string $endpoint, array $query): array
     {
-        Cache::forget("meal_api_id_{$mealId}");
+        $key = 'mealdb.'.$key;
+
+        if (Cache::has($key)) {
+            return Cache::get($key);
+        }
+
+        $meals = $this->get($endpoint, $query);
+
+        // Only cache answers we actually got; never cache an outage.
+        if (! $this->lastCallFailed) {
+            Cache::put($key, $meals, now()->addMinutes(self::CACHE_MINUTES));
+        }
+
+        return $meals;
     }
 
     /**
-     * Clear all meal API caches.
-     * Useful for maintenance or when API data structure changes.
+     * @param  array<string, string>  $query
+     * @return list<array<string, mixed>>
      */
-    public function clearAllMealCaches(): void
+    private function get(string $endpoint, array $query = []): array
     {
-        // Note: This is a simple implementation. For production with many cache keys,
-        // you might want to use cache tags or a more sophisticated approach.
-        Cache::flush();
+        $this->lastCallFailed = false;
+
+        try {
+            $response = $this->client()->get($endpoint, $query);
+
+            if (! $response->successful()) {
+                $this->lastCallFailed = true;
+                Log::warning('TheMealDB request failed', ['endpoint' => $endpoint, 'status' => $response->status()]);
+
+                return [];
+            }
+
+            $meals = $response->json('meals');
+
+            return is_array($meals) ? array_values(array_filter($meals, 'is_array')) : [];
+        } catch (Throwable $e) {
+            $this->lastCallFailed = true;
+            Log::warning('TheMealDB unreachable', ['endpoint' => $endpoint, 'error' => $e->getMessage()]);
+
+            return [];
+        }
+    }
+
+    private function client(): PendingRequest
+    {
+        $config = config('services.mealdb');
+
+        $client = Http::baseUrl(rtrim($config['base_url'], '/'))
+            ->acceptJson()
+            ->connectTimeout(4)
+            ->timeout($config['timeout'] ?? 8)
+            ->retry(2, 250, throw: false);
+
+        if ($bundle = $this->caBundle()) {
+            $client = $client->withOptions(['verify' => $bundle]);
+        }
+
+        return $client;
+    }
+
+    /**
+     * Which CA certificates to trust, without ever turning verification off.
+     * 1. MEALDB_CA_BUNDLE from .env, if set and present;
+     * 2. PHP's own setting (curl.cainfo / openssl.cafile), if it points to a real file;
+     * 3. otherwise the Mozilla bundle shipped in storage/certs/cacert.pem.
+     * Case 3 fixes "cURL error 60/77" on Windows PHP builds (e.g. from XAMPP)
+     * whose php.ini points to a cacert.pem that does not exist.
+     */
+    private function caBundle(): ?string
+    {
+        $configured = config('services.mealdb.ca_bundle');
+        if ($configured && is_file($configured)) {
+            return $configured;
+        }
+
+        foreach (['curl.cainfo', 'openssl.cafile'] as $setting) {
+            $path = (string) ini_get($setting);
+            if ($path !== '') {
+                return is_file($path) ? null : $this->shippedBundle();
+            }
+        }
+
+        // No php.ini setting: Linux/macOS use the system store; Windows needs a file.
+        return PHP_OS_FAMILY === 'Windows' ? $this->shippedBundle() : null;
+    }
+
+    private function shippedBundle(): ?string
+    {
+        $path = storage_path('certs/cacert.pem');
+
+        return is_file($path) ? $path : null;
     }
 }
-

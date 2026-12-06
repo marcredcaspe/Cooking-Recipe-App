@@ -1,305 +1,228 @@
-import { useState } from 'react';
-import { Head, Link, router, useForm } from '@inertiajs/react';
-import { motion, AnimatePresence } from 'framer-motion';
-import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
+import { router } from '@inertiajs/react';
+import { useRef, useState } from 'react';
+import Button from '@/Components/Button';
+import EmptyState from '@/Components/EmptyState';
+import Icon from '@/Components/Icon';
+import RecipeGrid from '@/Components/RecipeGrid';
+import AppLayout from '@/Layouts/AppLayout';
 import route from '@/route';
 
-export default function Dashboard({
-    auth,
-    favorites,
-    userMeals,
-    flash,
-    randomRecipe,
-    dateFilter = '',
-    favoriteSearch = '',
-    recipeSearch = '',
-    searchResults = []
-}) {
-    const { delete: destroy } = useForm();
-    const [showRandomRecipe, setShowRandomRecipe] = useState(!!randomRecipe);
-    const [showRecipeForm, setShowRecipeForm] = useState(false);
-    const [isAddingFavorite, setIsAddingFavorite] = useState(false);
+const savedOptions = [
+    ['', 'Any time'],
+    ['today', 'Today'],
+    ['week', 'This week'],
+    ['month', 'This month'],
+    ['year', 'This year'],
+];
 
-    const [favoriteSearchTerm, setFavoriteSearchTerm] = useState(favoriteSearch);
-    const [recipeSearchTerm, setRecipeSearchTerm] = useState(recipeSearch);
+/**
+ * "My Kitchen": the signed-in cook's own recipes and favourites.
+ * Uses the WAI-ARIA tabs pattern (arrow keys move between tabs).
+ */
+export default function Dashboard({ auth, filters, myRecipes = [], favorites = [], favoriteIds = [], stats }) {
+    const [tab, setTab] = useState(filters.tab ?? 'recipes');
+    const [q, setQ] = useState(filters.q ?? '');
+    const [saved, setSaved] = useState(filters.saved ?? '');
+    const tabRefs = useRef({});
 
-    const recipeForm = useForm({
-        title: '',
-        thumbnail: null,
-        thumbnail_url: '',
-        ingredients: '',
-        steps: '',
-    }, {
-        transform: (data) => {
-            const d = { ...data };
-            if (!(d.thumbnail instanceof File)) delete d.thumbnail;
-            return d;
-        }
-    });
+    const tabs = [
+        { key: 'recipes', label: 'My recipes', count: stats.recipes },
+        { key: 'favorites', label: 'Favorites', count: stats.favorites },
+    ];
 
-    const handleGetRandomRecipe = () => {
-        router.visit(route('dashboard.random'), {
-            preserveScroll: true,
-            onSuccess: () => setShowRandomRecipe(true),
-        });
+    const reload = (next = {}) => {
+        const params = { tab, q: q.trim(), saved, ...next };
+        Object.keys(params).forEach((k) => !params[k] && delete params[k]);
+        router.get(route('dashboard'), params, { preserveState: true, preserveScroll: true, replace: true });
     };
 
-    const handleAddRandomToFavorites = () => {
-        if (!isAddingFavorite && randomRecipe?.meal_id) {
-            setIsAddingFavorite(true);
-            router.post(route('favorites.store'), {
-                meal_id: randomRecipe.meal_id
-            }, {
-                preserveScroll: true,
-                onFinish: () => setIsAddingFavorite(false),
-            });
+    const selectTab = (key) => {
+        setTab(key);
+        tabRefs.current[key]?.focus();
+        window.history.replaceState(window.history.state, '', `${route('dashboard')}?tab=${key}`);
+    };
+
+    const onTabKey = (e) => {
+        const i = tabs.findIndex((t) => t.key === tab);
+        let next = null;
+        if (e.key === 'ArrowRight') next = tabs[(i + 1) % tabs.length];
+        if (e.key === 'ArrowLeft') next = tabs[(i - 1 + tabs.length) % tabs.length];
+        if (e.key === 'Home') next = tabs[0];
+        if (e.key === 'End') next = tabs[tabs.length - 1];
+        if (next) {
+            e.preventDefault();
+            selectTab(next.key);
         }
     };
 
-    const handleSubmitRecipe = (e) => {
-        e.preventDefault();
-        recipeForm.post(route('recipes.store'), {
-            preserveScroll: true,
-            forceFormData: recipeForm.data.thumbnail instanceof File,
-            onSuccess: () => {
-                recipeForm.reset();
-                setShowRecipeForm(false);
-            }
-        });
-    };
-
-    const handleRemoveFavorite = (id) => {
-        if (confirm('Remove from favorites?')) {
-            destroy(route('favorites.destroy', id), { preserveScroll: true });
-        }
-    };
+    const filtering = Boolean(filters.q || filters.saved);
 
     return (
-        <AuthenticatedLayout auth={auth}>
-            <Head title="Dashboard" />
+        <AppLayout title="My Kitchen">
+            <div className="border-b border-line bg-paper">
+                <div className="container-page flex flex-col gap-6 py-8 sm:flex-row sm:items-end sm:justify-between">
+                    <div>
+                        <p className="font-semibold text-brand-700">Welcome back, {auth.user.name}</p>
+                        <h1 className="text-3xl font-bold sm:text-4xl">My Kitchen</h1>
+                        <p className="mt-1 text-muted">Your recipes and the dishes you saved, all in one place.</p>
+                    </div>
+                    <div className="flex flex-wrap gap-3">
+                        <Button href={route('recipes.random')} variant="secondary">
+                            <Icon name="dice" /> Surprise me
+                        </Button>
+                        <Button href={route('recipes.create')}>
+                            <Icon name="plus" /> New recipe
+                        </Button>
+                    </div>
+                </div>
+            </div>
 
-            {/* FLASH MESSAGE */}
-            <AnimatePresence>
-                {flash?.message && (
-                    <motion.div
-                        initial={{ opacity: 0, y: -20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0 }}
-                        className="fixed top-20 left-1/2 -translate-x-1/2 z-50 bg-green-100 border border-green-400 text-green-700 px-6 py-3 rounded shadow"
-                    >
-                        {flash.message}
-                    </motion.div>
-                )}
-            </AnimatePresence>
-
-            {/* SECTION 1 – HERO (TOP BUN) */}
-            <section
-                className="min-h-screen flex items-center justify-center text-white text-center px-6"
-                style={{
-                    backgroundImage:
-                        "linear-gradient(rgba(0,0,0,.6), rgba(0,0,0,.6)), url('https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=1600&q=80')",
-                    backgroundSize: 'cover',
-                    backgroundPosition: 'center'
-                }}
-            >
-                <motion.div
-                    initial={{ opacity: 0, y: 40 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: .8 }}
-                >
-                    <h1 className="text-6xl font-extrabold mb-6">
-                        Your Recipe Story Begins
-                    </h1>
-                    <p className="text-xl text-gray-200 max-w-3xl mx-auto">
-                        Every scroll adds a layer — discover, collect, and create flavors.
-                    </p>
-                </motion.div>
-            </section>
-
-            {/* SECTION 2 – DISCOVER RECIPES (TOP BUN COLOR) */}
-            <section className="bg-amber-200 py-20 px-6">
-                <div className="max-w-6xl mx-auto text-center">
-                    <h2 className="text-4xl font-bold mb-6">Discover Recipes</h2>
+            <div className="container-page py-8">
+                <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                    <div role="tablist" aria-label="My Kitchen sections" className="inline-flex rounded-xl border border-line-strong bg-paper p-1">
+                        {tabs.map((t) => (
+                            <button
+                                key={t.key}
+                                ref={(el) => (tabRefs.current[t.key] = el)}
+                                role="tab"
+                                id={`tab-${t.key}`}
+                                aria-selected={tab === t.key}
+                                aria-controls={`panel-${t.key}`}
+                                tabIndex={tab === t.key ? 0 : -1}
+                                onClick={() => selectTab(t.key)}
+                                onKeyDown={onTabKey}
+                                className={`flex min-h-11 items-center gap-2 rounded-lg px-4 font-semibold transition-colors ${
+                                    tab === t.key ? 'bg-brand-600 text-white' : 'text-ink hover:bg-brand-50'
+                                }`}
+                            >
+                                {t.label}
+                                <span className={`rounded-full px-2 text-sm ${tab === t.key ? 'bg-white/20' : 'bg-cream text-muted'}`}>{t.count}</span>
+                            </button>
+                        ))}
+                    </div>
 
                     <form
+                        role="search"
+                        aria-label="Filter My Kitchen"
                         onSubmit={(e) => {
                             e.preventDefault();
-                            router.get(route('dashboard'), {
-                                recipe_search: recipeSearchTerm
-                            }, { preserveScroll: true });
+                            reload();
                         }}
-                        className="flex justify-center gap-2 mb-10"
+                        className="flex flex-col gap-2 sm:flex-row"
                     >
+                        <label htmlFor="kitchen-q" className="sr-only">
+                            Filter by recipe name
+                        </label>
                         <input
-                            value={recipeSearchTerm}
-                            onChange={(e) => setRecipeSearchTerm(e.target.value)}
-                            placeholder="Search recipes..."
-                            className="px-4 py-3 rounded w-64"
+                            id="kitchen-q"
+                            type="search"
+                            value={q}
+                            onChange={(e) => setQ(e.target.value)}
+                            placeholder="Filter by name"
+                            className="input sm:w-56"
+                            maxLength={60}
                         />
-                        <button className="px-6 py-3 bg-white rounded font-semibold">
-                            Search
-                        </button>
-                    </form>
-
-                    {searchResults.length > 0 && (
-                        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
-                            {searchResults.map(meal => (
-                                <Link
-                                    key={meal.meal_id}
-                                    href={route('meal.details', meal.meal_id)}
-                                    className="bg-white rounded shadow hover:shadow-xl transition"
-                                >
-                                    <img
-                                        src={meal.thumbnail}
-                                        className="h-48 w-full object-cover rounded-t"
-                                    />
-                                    <div className="p-4 font-semibold">
-                                        {meal.title}
-                                    </div>
-                                </Link>
+                        <label htmlFor="kitchen-saved" className="sr-only">
+                            Favorites saved
+                        </label>
+                        <select
+                            id="kitchen-saved"
+                            value={saved}
+                            onChange={(e) => {
+                                setSaved(e.target.value);
+                                reload({ saved: e.target.value, tab: 'favorites' });
+                                setTab('favorites');
+                            }}
+                            className="input sm:w-44"
+                        >
+                            {savedOptions.map(([v, l]) => (
+                                <option key={v} value={v}>
+                                    {v ? `Saved ${l.toLowerCase()}` : 'Saved any time'}
+                                </option>
                             ))}
-                        </div>
-                    )}
-                </div>
-            </section>
-
-            {/* SECTION 3 – RANDOM RECIPE (LETTUCE) */}
-            <section className="bg-green-200 py-20 px-6">
-                <div className="max-w-6xl mx-auto text-center">
-                    <h2 className="text-4xl font-bold mb-6">A Surprise Bite</h2>
-
-                    <button
-                        onClick={handleGetRandomRecipe}
-                        className="px-8 py-3 bg-white rounded font-semibold mb-10"
-                    >
-                        Get Random Recipe
-                    </button>
-
-                    {randomRecipe && showRandomRecipe && (
-                        <div className="bg-white rounded-lg shadow p-6 max-w-4xl mx-auto">
-                            <img
-                                src={randomRecipe.thumbnail}
-                                className="rounded mb-4 w-full h-64 object-cover"
-                            />
-                            <h3 className="text-3xl font-bold mb-4">
-                                {randomRecipe.title}
-                            </h3>
-                            <button
-                                onClick={handleAddRandomToFavorites}
-                                className="px-6 py-2 bg-red-500 text-white rounded"
+                        </select>
+                        <Button type="submit" variant="secondary">
+                            <Icon name="search" className="size-4" /> Filter
+                        </Button>
+                        {filtering && (
+                            <Button
+                                variant="ghost"
+                                onClick={() => {
+                                    setQ('');
+                                    setSaved('');
+                                    reload({ q: '', saved: '' });
+                                }}
                             >
-                                Add to Favorites ❤️
-                            </button>
-                        </div>
-                    )}
+                                Clear
+                            </Button>
+                        )}
+                    </form>
                 </div>
-            </section>
 
-            {/* SECTION 4 – ADD RECIPE (PATTY) */}
-            <section className="bg-amber-800 text-white py-20 px-6">
-                <div className="max-w-4xl mx-auto">
-                    <h2 className="text-4xl font-bold mb-6">Create Your Own</h2>
-
-                    <button
-                        onClick={() => setShowRecipeForm(!showRecipeForm)}
-                        className="mb-6 px-6 py-3 bg-white text-black rounded"
-                    >
-                        {showRecipeForm ? 'Close Form' : 'Add Recipe'}
-                    </button>
-
-                    {showRecipeForm && (
-                        <form onSubmit={handleSubmitRecipe} className="space-y-4">
-                            <input
-                                placeholder="Title"
-                                className="w-full p-3 rounded text-black"
-                                onChange={e => recipeForm.setData('title', e.target.value)}
-                            />
-                            <textarea
-                                placeholder="Ingredients (one per line)"
-                                className="w-full p-3 rounded text-black"
-                                onChange={e => recipeForm.setData('ingredients', e.target.value)}
-                            />
-                            <textarea
-                                placeholder="Steps (one per line)"
-                                className="w-full p-3 rounded text-black"
-                                onChange={e => recipeForm.setData('steps', e.target.value)}
-                            />
-                            <button className="px-6 py-3 bg-white text-black rounded">
-                                Save Recipe
-                            </button>
-                        </form>
-                    )}
-                </div>
-            </section>
-
-            {/* SECTION 5 – MY RECIPES (CHEESE) */}
-            <section className="bg-yellow-300 py-20 px-6">
-                <div className="max-w-6xl mx-auto">
-                    <h2 className="text-4xl font-bold mb-10 text-center">
-                        My Recipes
-                    </h2>
-
-                    <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
-                        {userMeals.map(meal => (
-                            <Link
-                                key={meal.meal_id}
-                                href={route('meal.details', meal.meal_id)}
-                                className="bg-white rounded shadow"
-                            >
-                                <img src={meal.thumbnail} className="h-48 w-full object-cover" />
-                                <div className="p-4 font-semibold">{meal.title}</div>
-                            </Link>
-                        ))}
-                    </div>
-                </div>
-            </section>
-
-            {/* SECTION 6 – FAVORITES (TOMATO) */}
-            <section className="bg-red-300 py-20 px-6">
-                <div className="max-w-6xl mx-auto">
-                    <h2 className="text-4xl font-bold mb-10 text-center">
-                        My Favorites
-                    </h2>
-
-                    <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
-                        {favorites.map(fav => (
-                            <div
-                                key={fav.meal_id}
-                                className="bg-white rounded shadow p-4"
-                            >
-                                <h3 className="font-semibold mb-2">
-                                    {fav.meal.title}
-                                </h3>
-                                <div className="flex justify-between">
-                                    <Link
-                                        href={route('meal.details', fav.meal_id)}
-                                        className="text-blue-600"
-                                    >
-                                        View
-                                    </Link>
-                                    <button
-                                        onClick={() => handleRemoveFavorite(fav.meal_id)}
-                                        className="text-red-600"
-                                    >
-                                        Remove
-                                    </button>
+                <div id="panel-recipes" role="tabpanel" aria-labelledby="tab-recipes" hidden={tab !== 'recipes'} tabIndex={0} className="mt-8 rounded-xl">
+                    {myRecipes.length ? (
+                        <RecipeGrid
+                            meals={myRecipes}
+                            favoriteIds={favoriteIds}
+                            headingLevel={2}
+                            renderFooter={(meal) => (
+                                <div className="flex items-center justify-between gap-2 text-sm text-muted">
+                                    <span>
+                                        {meal.ingredients_count} ingredients · {meal.steps_count} steps · {meal.favorites_count} saves
+                                    </span>
+                                    <Button href={route('recipes.edit', meal.meal_id)} variant="ghost" size="sm" aria-label={`Edit ${meal.title}`}>
+                                        <Icon name="edit" className="size-4" /> Edit
+                                    </Button>
                                 </div>
-                            </div>
-                        ))}
-                    </div>
+                            )}
+                        />
+                    ) : (
+                        <EmptyState
+                            title={filtering ? 'No recipes match that filter' : 'You have not shared a recipe yet'}
+                            action={<Button href={route('recipes.create')}><Icon name="plus" /> Write your first recipe</Button>}
+                        >
+                            {filtering ? 'Try another name or clear the filter.' : 'Write down a dish you love. You can add a photo, ingredients and steps.'}
+                        </EmptyState>
+                    )}
                 </div>
-            </section>
 
-            {/* SECTION 7 – FINAL MESSAGE (BOTTOM BUN) */}
-            <section className="bg-amber-200 py-24 text-center">
-                <h2 className="text-5xl font-extrabold mb-4">
-                    🍔 The Story Continues
-                </h2>
-                <p className="text-xl">
-                    Keep cooking. Keep discovering. Keep telling your story.
-                </p>
-            </section>
-
-        </AuthenticatedLayout>
+                <div id="panel-favorites" role="tabpanel" aria-labelledby="tab-favorites" hidden={tab !== 'favorites'} tabIndex={0} className="mt-8 rounded-xl">
+                    {favorites.length ? (
+                        <RecipeGrid
+                            meals={favorites}
+                            favoriteIds={favoriteIds}
+                            headingLevel={2}
+                            renderFooter={(meal) => (
+                                <div className="space-y-1 text-sm">
+                                    {meal.note && (
+                                        <p className="line-clamp-2 rounded-lg bg-[#fff6e0] px-2 py-1 text-ink">
+                                            <span className="font-semibold">Note:</span> {meal.note}
+                                        </p>
+                                    )}
+                                    {meal.saved_at && (
+                                        <p className="text-muted">
+                                            Saved{' '}
+                                            <time dateTime={meal.saved_at}>
+                                                {new Date(meal.saved_at).toLocaleDateString(undefined, { dateStyle: 'medium' })}
+                                            </time>
+                                        </p>
+                                    )}
+                                </div>
+                            )}
+                        />
+                    ) : (
+                        <EmptyState
+                            icon="heart"
+                            title={filtering ? 'No favorites match that filter' : 'No favorites yet'}
+                            action={<Button href={route('recipes.index')}><Icon name="search" /> Find recipes</Button>}
+                        >
+                            {filtering
+                                ? 'Try another name or time range, or clear the filter.'
+                                : 'Tap the heart on any recipe to save it here.'}
+                        </EmptyState>
+                    )}
+                </div>
+            </div>
+        </AppLayout>
     );
 }

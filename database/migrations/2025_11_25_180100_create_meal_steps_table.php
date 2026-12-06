@@ -14,10 +14,8 @@ return new class extends Migration
             $table->unsignedInteger('step_number');
             $table->text('step_description');
 
-            $table->foreign('meal_id')
-                ->references('meal_id')
-                ->on('Meals')
-                ->cascadeOnDelete();
+            $table->foreign('meal_id')->references('meal_id')->on('Meals')->cascadeOnDelete();
+            $table->index(['meal_id', 'step_number']);
         });
     }
 
@@ -26,4 +24,3 @@ return new class extends Migration
         Schema::dropIfExists('Meal_Steps');
     }
 };
-

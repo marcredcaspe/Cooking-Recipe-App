@@ -2,30 +2,26 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class UserFavorite extends Model
 {
-    use HasFactory;
-
     protected $table = 'User_Favorites';
 
-    public $timestamps = false;
+    /** The table records when a recipe was saved, but is never "updated". */
+    public const UPDATED_AT = null;
 
-    protected $fillable = [
-        'user_id',
-        'meal_id',
-    ];
+    /** @var list<string> */
+    protected $fillable = ['user_id', 'meal_id', 'note'];
 
-    public function user()
+    public function user(): BelongsTo
     {
-        return $this->belongsTo(User::class);
+        return $this->belongsTo(User::class, 'user_id');
     }
 
-    public function meal()
+    public function meal(): BelongsTo
     {
         return $this->belongsTo(Meal::class, 'meal_id', 'meal_id');
     }
 }
-

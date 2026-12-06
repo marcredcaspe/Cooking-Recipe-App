@@ -1,59 +1,123 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Kusina Recipes
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+**"Adventure through the cooking jungle: food tastes better when shared."**
 
-## About Laravel
+IT 110 (Web Systems and Technologies) Final Project. Browse and search recipes from our own
+kitchen and from [TheMealDB](https://www.themealdb.com), save favourites with personal notes,
+and write your own recipes with photos, ingredients and steps.
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+Team: Marc (backend, database) · Carl (styling & UI) · Eian (frontend, login) · Romeo (Inertia bridge, login)
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+**Stack:** Laravel 12 · Inertia.js 2 · React 19 · Tailwind CSS 4 · Three.js · Framer Motion · SQLite
+**Runs without XAMPP:** no Apache and no MySQL. PHP's built-in server and a single SQLite file
+are enough. (The code is database-agnostic: to use MySQL or PostgreSQL instead, set
+`DB_CONNECTION`, `DB_HOST`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD` in `.env` and run
+`php artisan migrate --seed`.)
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+---
 
-## Learning Laravel
+## Quick start (Windows)
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework. You can also check out [Laravel Learn](https://laravel.com/learn), where you will be guided through building a modern Laravel application.
+1. Install, once: **PHP 8.2+**, **Composer**, and **Node.js LTS**.
+   PHP from XAMPP (`C:\xampp\php`) also works; only Apache/MySQL are no longer used.
+2. Double-click **`start.bat`**.
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+It checks your tools, installs packages, creates the SQLite database with demo data, builds the
+interface, and opens <http://127.0.0.1:8000>.
 
-## Laravel Sponsors
+**Demo account** (local only): `demo@kusina.test` / `Password123`
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).
+> If `start.bat` says the SQLite driver is off, open the `php.ini` it names and remove the `;`
+> in front of `extension=pdo_sqlite` and `extension=sqlite3`.
 
-### Premium Partners
+## Manual setup (any OS)
 
-- **[Vehikl](https://vehikl.com)**
-- **[Tighten Co.](https://tighten.co)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel)**
-- **[DevSquad](https://devsquad.com/hire-laravel-developers)**
-- **[Redberry](https://redberry.international/laravel-development)**
-- **[Active Logic](https://activelogic.com)**
+```bash
+composer install
+cp .env.example .env          # Windows: copy .env.example .env
+php artisan key:generate
+touch database/database.sqlite  # Windows: type nul > database\database.sqlite
+php artisan migrate --seed
+npm install
+npm run build
+php artisan serve
+```
 
-## Contributing
+While developing, run `composer run dev` to start the PHP server and Vite hot reload together.
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+## Tests
 
-## Code of Conduct
+```bash
+php artisan test        # or double-click test.bat on Windows
+```
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+34 automated tests cover sign-up, sign-in (including "Keep me signed in" and lockout after
+failed attempts), recipe create/edit/delete, ownership checks, favourites, photo uploads,
+TheMealDB search/offline fallback, and security headers. Tests use an in-memory database and
+never call the real internet.
 
-## Security Vulnerabilities
+---
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+## Features
 
-## License
+| Area | What you can do |
+| --- | --- |
+| Story home page | Six full-screen chapters in the team's burger colours. As you scroll, each chapter's colour takes over the page with a circular wipe, and a real-time **3D dish (Three.js)** floats beside the text: the dish flies apart and the next chapter's dish assembles (burger → salad → spaghetti → fried chicken → chocolate cake → pizza) while it glides left, right or centre. Pause button, reduced-motion support and a flat fallback when 3D is not available. |
+| Search | Looks in our database first; only if nothing is found does it search TheMealDB; if neither has it: *"No recipe found. Do you want to add this recipe?"* with a button to the add form (title pre-filled). Filter by category or source. Press <kbd>/</kbd> to jump to search. |
+| Recipe page | Tick off ingredients and steps while cooking, print the recipe, open the video. |
+| Surprise me | Opens a random online recipe (falls back to a saved one when offline). |
+| Favourites (full CRUD) | Heart any recipe (create), see them in **My Kitchen → Favorites** filtered by name or date saved (read), add/edit a personal cooking note (update), remove (delete). |
+| Your recipes | Write, edit and delete your own recipes with an uploaded photo or a photo link. Only the author can change a recipe. |
+| Accounts | Register, sign in, "keep me signed in", password reset (the link is written to `storage/logs/laravel.log` in local mode). |
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+## Architecture
+
+```
+Browser (React pages via Inertia)
+   │  JSON page props, CSRF-protected forms
+   ▼
+Laravel routes ── middleware: session, CSRF, auth, throttle, SecurityHeaders, Inertia
+   │
+   ├── MealController ........... home, browse/search, show, random, create/edit/delete
+   ├── UserContentController .... My Kitchen dashboard, favourites
+   ├── MediaController .......... serves uploaded photos (no storage:link needed)
+   ├── Auth\* ................... register, login (rate-limited), password reset
+   │
+   ├── RecipeRequest (validation)   MealPolicy (who may edit/delete)
+   ├── MealDBService ............ TheMealDB client: TLS on, timeouts, retries, caching
+   ▼
+SQLite (database/database.sqlite)
+   Users ─┬─< Meals ─┬─< Meal_Ingredients
+          │          └─< Meal_Steps
+          └─< User_Favorites >─ Meals
+```
+
+### Project structure (main parts)
+
+```
+app/Http/Controllers/       MealController, UserContentController, MediaController, Auth/
+app/Http/Middleware/        SecurityHeaders, HandleInertiaRequests
+app/Http/Requests/          RecipeRequest
+app/Policies/               MealPolicy
+app/Services/               MealDBService
+database/migrations/        Users, Meals, User_Favorites, Meal_Ingredients, Meal_Steps
+resources/js/Components/    Button, Field, RecipeCard, FavoriteButton, ConfirmDialog, FlashToast …
+resources/js/Layouts/       AppLayout, GuestLayout
+resources/js/Pages/         Welcome, Dashboard, Recipes/{Index,Show,Form}, Auth/*, Error
+tests/Feature, tests/Unit   Automated tests
+docs/                       SDLC, security (SSDLC) and HCI/accessibility notes, change log
+start.bat                   One-click setup and start for Windows
+```
+
+## Documentation
+
+- [docs/TECHNICAL.md](docs/TECHNICAL.md): technical implementation, challenges faced and solutions
+- [docs/CHANGES.md](docs/CHANGES.md): every bug that was fixed and what changed
+- [docs/SDLC.md](docs/SDLC.md): requirements, design, testing and deployment
+- [docs/SECURITY.md](docs/SECURITY.md): threat model and security controls (SSDLC / OWASP)
+- [docs/HCI-ACCESSIBILITY.md](docs/HCI-ACCESSIBILITY.md): usability heuristics and WCAG 2.2 AA checklist
+
+## Credits
+
+Online recipes and photos: [TheMealDB](https://www.themealdb.com) (free test API key `1`).
+Recipe-card layout pattern adapted from the 21st.dev "Product Card" component.

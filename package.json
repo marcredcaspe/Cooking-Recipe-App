@@ -3,8 +3,8 @@
     "private": true,
     "type": "module",
     "scripts": {
-        "build": "vite build",
-        "dev": "vite"
+        "dev": "vite",
+        "build": "vite build"
     },
     "devDependencies": {
         "@tailwindcss/vite": "^4.0.0",
@@ -15,10 +15,14 @@
         "vite": "^7.0.7"
     },
     "dependencies": {
+        "@fontsource/anton": "^5.1.0",
         "@inertiajs/react": "^2.2.18",
         "axios": "^1.11.0",
         "framer-motion": "^11.11.17",
+        "lottie-react": "^2.4.1",
         "react": "^19.2.0",
-        "react-dom": "^19.2.0"
-    }
+        "react-dom": "^19.2.0",
+        "three": "^0.170.0"
+    },
+    "name": "kusina-recipes"
 }

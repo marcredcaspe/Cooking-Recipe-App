@@ -1,11 +1,119 @@
 @import 'tailwindcss';
 
-@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
-@source '../../storage/framework/views/*.php';
 @source '../**/*.blade.php';
 @source '../**/*.js';
+@source '../**/*.jsx';
 
+/*
+ * Design tokens, taken from the team's "Burger color scheme"
+ * (bun #EE8A05, tomato #D02500, patty #8B4A32, lettuce #92A61F, cheese #F19E00).
+ * Every text/background pair used meets WCAG 2.2 AA (4.5:1 for text):
+ *   ink on cream ......... 16.6:1    muted on cream ....... 7.3:1
+ *   white on tomato ....... 5.3:1    tomato-dark on cream . 6.4:1
+ *   ink on bun ............ 6.8:1    ink on cheese ........ 7.9:1
+ *   ink on lettuce ........ 6.3:1    white on patty ....... 6.7:1
+ */
 @theme {
-    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
-        'Segoe UI Symbol', 'Noto Color Emoji';
+    --font-sans: 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
+    --font-display: 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif;
+    /* Poster type for the story chapters (bundled locally, no font CDN). */
+    --font-poster: 'Anton', Impact, 'Arial Narrow Bold', sans-serif;
+
+    --color-cream: #fffaf3;
+    --color-paper: #ffffff;
+    --color-ink: #1f1a17;
+    --color-muted: #5b524b;
+    --color-line: #e7dccf;
+    --color-line-strong: #8a7d71;
+
+    /* Burger layers */
+    --color-bun: #ee8a05;
+    --color-tomato: #d02500;
+    --color-patty: #8b4a32;
+    --color-lettuce: #92a61f;
+    --color-cheese: #f19e00;
+
+    --color-brand-50: #fff1e6;
+    --color-brand-100: #ffdcc2;
+    --color-brand-600: #d02500;
+    --color-brand-700: #b42000;
+    --color-brand-800: #8a1a00;
+
+    --color-leaf-50: #f1f6dc;
+    --color-leaf-700: #4d5a10;
+    --color-danger-50: #fdf0ef;
+    --color-danger-700: #b42318;
+    --color-info-50: #eef4ff;
+    --color-info-700: #1d4ed8;
+}
+
+@layer base {
+    html {
+        scroll-padding-top: 5rem;
+        -webkit-text-size-adjust: 100%;
+    }
+
+    body {
+        @apply bg-cream text-ink font-sans antialiased;
+    }
+
+    h1, h2, h3 {
+        @apply font-display text-ink;
+        text-wrap: balance;
+    }
+
+    /* One clearly visible focus style for keyboard users (WCAG 2.4.7 / 2.4.13). */
+    /* Sections can set --focus so the ring stays visible on every colour. */
+    :focus-visible {
+        outline: 3px solid var(--focus, var(--color-patty));
+        outline-offset: 2px;
+        border-radius: 0.375rem;
+    }
+
+    ::selection {
+        background: var(--color-brand-100);
+    }
+
+    [hidden] {
+        display: none !important;
+    }
+}
+
+@layer components {
+    .container-page {
+        @apply mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8;
+    }
+
+    .card {
+        @apply rounded-2xl border border-line bg-paper shadow-sm;
+    }
+
+    .input {
+        @apply block w-full rounded-lg border border-line-strong bg-paper px-3 py-2.5 text-base text-ink placeholder:text-muted/80;
+        min-height: 44px;
+    }
+
+    .input[aria-invalid='true'] {
+        @apply border-danger-700;
+        box-shadow: 0 0 0 1px var(--color-danger-700);
+    }
+
+    .chip {
+        @apply inline-flex items-center gap-1 rounded-full border border-line bg-paper px-3 py-1 text-sm font-medium text-ink;
+    }
+}
+
+/* Respect the user's "reduce motion" setting (WCAG 2.3.3). */
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+}
+
+@media print {
+    header, footer, nav, .no-print { display: none !important; }
+    body { background: #fff; }
 }
