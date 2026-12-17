@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Http\Requests\RecipeRequest;
 use App\Models\Meal;
 use App\Services\MealDBService;
+use App\Services\RecipeSearch\BaseRecipeSearch;
+use App\Services\RecipeSearch\RecipeSearchResolver;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -18,8 +20,10 @@ use Inertia\Response;
  */
 class MealController extends Controller
 {
-    public function __construct(private MealDBService $mealDb)
-    {
+    public function __construct(
+        private MealDBService $mealDb,
+        private RecipeSearchResolver $searches,
+    ) {
     }
 
     /** Landing page with featured recipes. */
@@ -38,61 +42,30 @@ class MealController extends Controller
         ]);
     }
 
-    /** Browse/search local recipes and TheMealDB together. */
+    /** Browse/search recipes. The "source" filter picks the search strategy. */
     public function index(Request $request): Response
     {
         $filters = $request->validate([
             'q' => ['nullable', 'string', 'max:60'],
             'category' => ['nullable', 'string', 'in:'.implode(',', RecipeRequest::CATEGORIES)],
-            'source' => ['nullable', 'in:all,community,online'],
+            'source' => ['nullable', 'in:'.implode(',', $this->searches->keys())],
         ]);
 
         $q = trim($filters['q'] ?? '');
         $category = $filters['category'] ?? null;
         $source = $filters['source'] ?? 'all';
 
-        // Step 1: search our own database first (community + saved recipes).
-        $local = collect();
-        if ($source !== 'online') {
-            $local = Meal::query()
-                ->with('creator:id,name')
-                ->search($q)
-                ->when($category, fn ($query) => $query->where('category', $category))
-                ->when($source === 'community', fn ($query) => $query->where('source', Meal::SOURCE_USER))
-                ->latest()
-                ->take(48)
-                ->get();
-        }
-
-        // Step 2: only when the database has nothing (or the user asked for
-        // TheMealDB explicitly) do we call the external API.
-        $online = [];
-        $onlineUnavailable = false;
-        $askedSomething = $q !== '' || $category;
-        $searchedOnline = $source === 'online' || ($source === 'all' && $local->isEmpty());
-
-        if ($askedSomething && $searchedOnline) {
-            $online = $q !== ''
-                ? $this->mealDb->search($q)
-                : $this->mealDb->byCategory($category);
-
-            if ($q !== '' && $category) {
-                $online = array_values(array_filter($online, fn ($m) => ($m['category'] ?? null) === $category));
-            }
-
-            $onlineUnavailable = $this->mealDb->lastCallFailed();
-        }
-
-        $localIds = $local->pluck('meal_id')->all();
-        $online = array_values(array_filter($online, fn ($m) => ! in_array($m['meal_id'], $localIds, true)));
+        // Strategy pattern: the chosen filter decides which search strategy runs
+        // (Everywhere, Community or TheMealDB). See app/Services/RecipeSearch.
+        $result = $this->searches->for($source)->search($q, $category);
 
         return Inertia::render('Recipes/Index', [
             'filters' => ['q' => $q, 'category' => $category, 'source' => $source],
             'categories' => RecipeRequest::CATEGORIES,
-            'localResults' => $local,
-            'onlineResults' => array_slice($online, 0, 48),
-            'onlineUnavailable' => $onlineUnavailable,
-            'searchedOnline' => $askedSomething && $searchedOnline,
+            'localResults' => $result->local,
+            'onlineResults' => array_slice($result->online, 0, BaseRecipeSearch::MAX_RESULTS),
+            'onlineUnavailable' => $result->onlineUnavailable,
+            'searchedOnline' => $result->searchedOnline,
             'favoriteIds' => $this->favoriteIds($request),
         ]);
     }
