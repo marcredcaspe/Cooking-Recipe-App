@@ -195,9 +195,11 @@ export default function Dashboard({ auth, filters, myRecipes = [], favorites = [
                             renderFooter={(meal) => (
                                 <div className="space-y-1 text-sm">
                                     {meal.note && (
-                                        <p className="line-clamp-2 rounded-lg bg-[#fff6e0] px-2 py-1 text-ink">
-                                            <span className="font-semibold">Note:</span> {meal.note}
-                                        </p>
+                                        <figure className="rounded-lg bg-[#fff6e0] px-3 py-1.5 text-ink">
+                                            <figcaption className="font-semibold">Your note</figcaption>
+                                            {/* The opening quote mark hangs outside the text (.hang-quote in app.css). */}
+                                            <blockquote className="hang-quote line-clamp-2 font-display text-base">“{meal.note}”</blockquote>
+                                        </figure>
                                     )}
                                     {meal.saved_at && (
                                         <p className="text-muted">

@@ -68,7 +68,7 @@ export default function AppLayout({ title, children }) {
     const logout = () => router.post(route('logout'));
 
     return (
-        <div className="flex min-h-screen flex-col">
+        <div className="flex min-h-svh flex-col">
             {title && <Head title={title} />}
 
             <a

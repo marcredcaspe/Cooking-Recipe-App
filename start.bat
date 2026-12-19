@@ -59,14 +59,14 @@ rem ---- 3b. Make sure Laravel can write its cache files -----------------------
 rem Some Windows folders (OneDrive / Documents) make PHP think bootstrap\cache
 rem is read-only. If so, keep Laravel's cache files in storage instead.
 attrib -r "bootstrap\cache" >nul 2>nul
-"%PHP%" -r "exit(is_writable('bootstrap/cache') ? 0 : 1);"
+"%PHP%" -r "$f='bootstrap/cache/.write-test'; exit(@file_put_contents($f,'x')===1 && @unlink($f) ? 0 : 1);"
 if errorlevel 1 (
     echo [info] bootstrap\cache is not writable here, using storage\framework\cache instead.
-    set "APP_PACKAGES_CACHE=%CD%\storage\framework\cache\packages.php"
-    set "APP_SERVICES_CACHE=%CD%\storage\framework\cache\services.php"
-    set "APP_CONFIG_CACHE=%CD%\storage\framework\cache\config.php"
-    set "APP_ROUTES_CACHE=%CD%\storage\framework\cache\routes.php"
-    set "APP_EVENTS_CACHE=%CD%\storage\framework\cache\events.php"
+    set "APP_PACKAGES_CACHE=storage\framework\cache\packages.php"
+    set "APP_SERVICES_CACHE=storage\framework\cache\services.php"
+    set "APP_CONFIG_CACHE=storage\framework\cache\config.php"
+    set "APP_ROUTES_CACHE=storage\framework\cache\routes.php"
+    set "APP_EVENTS_CACHE=storage\framework\cache\events.php"
 )
 
 rem ---- 4. First-time setup ---------------------------------------------------

@@ -8,7 +8,10 @@ export default function GuestLayout({ title, intro, children }) {
     const { appName } = usePage().props;
 
     return (
-        <div className="flex min-h-screen flex-col items-center justify-center bg-gradient-to-b from-brand-50 to-cream px-4 py-10">
+        <div
+            className="bg-eased flex min-h-svh flex-col items-center justify-center px-4 py-10"
+            style={{ '--from': '#fff1e6', '--to': '#fffaf3', '--angle': '180deg' }}
+        >
             <Head title={title} />
             <FlashToast />
 
