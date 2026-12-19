@@ -107,7 +107,7 @@ export default function Show({ auth, meal, isFavorite = false, favoriteNote = nu
                 </nav>
 
                 <div className="grid gap-8 lg:grid-cols-[1.1fr_1fr] lg:items-start">
-                    <div className="overflow-hidden rounded-2xl border border-line bg-brand-50">
+                    <div className="overflow-hidden rounded-2xl border border-line bg-brand-50 shadow-lg">
                         <RecipeImage
                             src={meal.thumbnail_url}
                             alt={meal.thumbnail_url ? `Photo of ${meal.title}` : ''}
@@ -145,23 +145,27 @@ export default function Show({ auth, meal, isFavorite = false, favoriteNote = nu
                             </div>
                         </dl>
 
+                        {/* One row of actions: Save stretches, Print and Watch video stay together and never
+                            break their labels, so no button is left alone on a second line. */}
                         <div className="no-print mt-6 flex flex-wrap gap-3">
-                            <FavoriteButton mealId={meal.meal_id} title={meal.title} initial={isFavorite} variant="full" />
-                            <Button variant="secondary" onClick={() => window.print()}>
-                                <Icon name="printer" /> Print
-                            </Button>
-                            {meal.youtube_url && (
-                                <a
-                                    href={meal.youtube_url}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-line-strong bg-paper px-4 font-semibold hover:bg-brand-50"
-                                >
-                                    <Icon name="play" /> Watch video
-                                    <span className="sr-only">(opens YouTube in a new tab)</span>
-                                    <Icon name="external" className="size-4 text-muted" />
-                                </a>
-                            )}
+                            <FavoriteButton mealId={meal.meal_id} title={meal.title} initial={isFavorite} variant="full" className="flex-1 basis-48 whitespace-nowrap" />
+                            <div className="flex gap-3">
+                                <Button variant="secondary" onClick={() => window.print()} className="whitespace-nowrap">
+                                    <Icon name="printer" /> Print
+                                </Button>
+                                {meal.youtube_url && (
+                                    <a
+                                        href={meal.youtube_url}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="inline-flex min-h-11 items-center gap-2 whitespace-nowrap rounded-xl border border-line-strong bg-paper px-4 font-semibold hover:bg-brand-50"
+                                    >
+                                        <Icon name="play" /> Watch video
+                                        <span className="sr-only">(opens YouTube in a new tab)</span>
+                                        <Icon name="external" className="size-4 text-muted" />
+                                    </a>
+                                )}
+                            </div>
                         </div>
 
                         {auth.user && isFavorite && <FavoriteNote key={favoriteNote ?? ''} mealId={meal.meal_id} note={favoriteNote} />}

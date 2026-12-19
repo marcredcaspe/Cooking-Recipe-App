@@ -57,8 +57,8 @@ export default function Index({ filters, categories, localResults = [], onlineRe
     const total = localResults.length + onlineResults.length;
 
     let summary = 'Showing the newest recipes.';
+    const what = [filters.q && `“${filters.q}”`, filters.category].filter(Boolean).join(' in ');
     if (hasQuery) {
-        const what = [filters.q && `“${filters.q}”`, filters.category].filter(Boolean).join(' in ');
         summary = total ? `${total} recipe${total === 1 ? '' : 's'} found for ${what}.` : `No recipes found for ${what}.`;
     }
 
@@ -134,8 +134,9 @@ export default function Index({ filters, categories, localResults = [], onlineRe
                                 {sources.map(([value, label]) => (
                                     <label
                                         key={value}
-                                        className={`chip min-h-11 cursor-pointer px-4 has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-brand-600 ${
-                                            source === value ? 'border-brand-600 bg-brand-50 text-brand-700' : ''
+                                        className={`chip min-h-11 cursor-pointer px-4 has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-patty ${
+                                            // The chosen source is filled in, not just outlined, so it stands out (tip: highlights stick out).
+                                            source === value ? 'border-brand-600 bg-brand-600 font-semibold text-white shadow-md' : 'hover:border-line-strong'
                                         }`}
                                     >
                                         <input
@@ -170,12 +171,15 @@ export default function Index({ filters, categories, localResults = [], onlineRe
                 </p>
 
                 {onlineUnavailable && (
-                    <div role="alert" className="mb-6 flex items-start gap-3 rounded-xl border border-info-700/30 bg-info-50 p-4 text-ink">
-                        <Icon name="info" className="mt-0.5 size-5 text-info-700" />
-                        <p>
+                    <div role="alert" className="mb-6 flex flex-wrap items-start gap-3 rounded-xl border-2 border-brand-600 bg-brand-50 p-4 text-ink sm:flex-nowrap">
+                        <Icon name="alert" className="mt-0.5 size-5 shrink-0 text-brand-700" />
+                        <p className="flex-1">
                             <strong>TheMealDB could not be reached.</strong> You are seeing community recipes only. Check your
-                            internet connection and search again.
+                            internet connection, then try again.
                         </p>
+                        <Button variant="secondary" size="sm" onClick={() => apply()} loading={searching} loadingText="Trying…">
+                            Try again
+                        </Button>
                     </div>
                 )}
 
@@ -205,7 +209,12 @@ export default function Index({ filters, categories, localResults = [], onlineRe
                             Found in the recipe jungle (TheMealDB) <span className="text-base font-normal text-muted">({onlineResults.length})</span>
                         </h2>
                         <p className="mb-4 mt-1 text-sm text-muted">
-                            {localResults.length ? '' : 'Nothing in our kitchen yet, so we looked online. '}Open or save one and it joins our kitchen.
+                            {source === 'online'
+                                ? 'Only TheMealDB results, because you picked that filter. '
+                                : localResults.length
+                                  ? ''
+                                  : `Nothing in our kitchen matched ${what || 'your search'}, so these come from TheMealDB. `}
+                            Save one to add it to our kitchen.
                         </p>
                         <RecipeGrid meals={onlineResults} favoriteIds={favoriteIds} />
                     </section>

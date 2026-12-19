@@ -118,7 +118,7 @@ function Chapter({ chapter, index, number, eyebrow, title, intro, children, titl
                     viewport={{ once: false, amount: 0.35 }}
                     transition={{ duration: 0.6, ease: 'easeOut' }}
                 >
-                    <p className="text-sm font-bold uppercase tracking-[0.2em]">
+                    <p className="text-sm font-bold uppercase tracking-[0.12em]">
                         Chapter {number} · {eyebrow}
                     </p>
                     <Title id={`${chapter.id}-title`} className={`font-poster uppercase leading-[0.92] ${theme.text} text-[clamp(2.75rem,7.5vw,6.75rem)]`}>
@@ -249,12 +249,14 @@ export default function Welcome({ auth, featured = [], categories = [] }) {
                                             className={`group flex items-center justify-end gap-2 rounded-full p-1 ${theme.text}`}
                                             style={{ '--focus': theme.focus }}
                                         >
-                                            <span className={`text-xs font-bold uppercase tracking-wider transition-opacity ${i === active ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100'}`}>
+                                            <span className={`text-sm font-bold uppercase tracking-wider transition-opacity ${i === active ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100'}`}>
                                                 {i + 1}. {c.dish}
                                             </span>
                                             <span
-                                                className={`block size-3.5 rounded-full border-2 transition-transform ${chapter.theme === 'dark' ? 'border-ink' : 'border-white'} ${i === active ? 'scale-125' : ''}`}
-                                                style={{ backgroundColor: i <= active ? c.color : 'transparent' }}
+                                                className={`block size-3.5 rounded-full border-2 transition-transform ${chapter.theme === 'dark' ? 'border-ink' : 'border-white'} ${i === active ? 'scale-125 ring-4 ring-current/20' : ''}`}
+                                                // The current dot fills with the text colour (ink or white) so it stands out on its own
+                                                // chapter colour; finished chapters keep their own colour.
+                                                style={{ backgroundColor: i === active ? 'currentColor' : i < active ? c.color : 'transparent' }}
                                             />
                                         </a>
                                     </li>
