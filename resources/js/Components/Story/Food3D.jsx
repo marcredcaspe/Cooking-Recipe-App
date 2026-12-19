@@ -32,8 +32,9 @@ function shadowTexture() {
     c.width = c.height = 128;
     const ctx = c.getContext('2d');
     const g = ctx.createRadialGradient(64, 64, 4, 64, 64, 62);
-    g.addColorStop(0, 'rgba(0,0,0,0.36)');
-    g.addColorStop(1, 'rgba(0,0,0,0)');
+    // Tinted brown instead of black so the shadow reads as shade on every chapter colour.
+    g.addColorStop(0, 'rgba(70,35,0,0.4)');
+    g.addColorStop(1, 'rgba(70,35,0,0)');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, 128, 128);
     return new THREE.CanvasTexture(c);
@@ -60,7 +61,11 @@ export default function Food3D({ stateRef, paused = false, reducedMotion = false
             return undefined;
         }
 
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+        // Keep the story at 24 fps or more: start sharp, and if a slow laptop can't keep up,
+        // lower the pixel ratio step by step (see the frame-rate check in frame()).
+        let pixelRatio = Math.min(window.devicePixelRatio || 1, 1.75);
+        const MIN_PIXEL_RATIO = 0.75;
+        renderer.setPixelRatio(pixelRatio);
         renderer.outputColorSpace = THREE.SRGBColorSpace;
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
         renderer.toneMappingExposure = 1.05;
@@ -119,6 +124,8 @@ export default function Food3D({ stateRef, paused = false, reducedMotion = false
         let t = 0;
         let raf = 0;
         let first = true;
+        let fpsTime = 0;
+        let fpsFrames = 0;
 
         const instantSwap = (to) => {
             dishes.forEach((d, i) => {
@@ -133,7 +140,8 @@ export default function Food3D({ stateRef, paused = false, reducedMotion = false
             raf = requestAnimationFrame(frame);
             if (document.hidden) return;
 
-            const dt = Math.min(clock.getDelta(), 0.05);
+            const raw = clock.getDelta();
+            const dt = Math.min(raw, 0.05);
             const s = stateRef.current ?? {};
             const still = pausedRef.current || reducedRef.current;
             const target = s.index ?? 0;
@@ -221,6 +229,22 @@ export default function Food3D({ stateRef, paused = false, reducedMotion = false
 
             renderer.render(scene, camera);
             first = false;
+
+            // Frame-rate check while the dish is animating. Gaps over 0.25 s (tab switch,
+            // scroll jank) are ignored. Below 28 fps, drop the pixel ratio a step.
+            if (!still && raw < 0.25) {
+                fpsTime += raw;
+                fpsFrames += 1;
+                if (fpsTime >= 1.5) {
+                    if (fpsFrames / fpsTime < 28 && pixelRatio > MIN_PIXEL_RATIO) {
+                        pixelRatio = Math.max(MIN_PIXEL_RATIO, pixelRatio - 0.25);
+                        renderer.setPixelRatio(pixelRatio);
+                        resize();
+                    }
+                    fpsTime = 0;
+                    fpsFrames = 0;
+                }
+            }
         };
         frame();
 

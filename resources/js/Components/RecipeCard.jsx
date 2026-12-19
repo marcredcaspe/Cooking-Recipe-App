@@ -28,10 +28,10 @@ export default function RecipeCard({ meal, favorite = false, headingLevel = 3, f
             </div>
 
             <div className="flex flex-1 flex-col gap-2 p-4">
-                <div className="flex flex-wrap gap-1.5 text-xs font-semibold">
-                    {meal.category && <span className="rounded-full bg-brand-50 px-2 py-0.5 text-brand-700">{meal.category}</span>}
-                    {meal.area && <span className="rounded-full bg-leaf-50 px-2 py-0.5 text-leaf-700">{meal.area}</span>}
-                    <span className="rounded-full bg-cream px-2 py-0.5 text-muted">
+                <div className="flex flex-wrap gap-1.5 text-sm font-semibold">
+                    {meal.category && <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-brand-700">{meal.category}</span>}
+                    {meal.area && <span className="rounded-full bg-leaf-50 px-2.5 py-0.5 text-leaf-700">{meal.area}</span>}
+                    <span className="rounded-full bg-cream px-2.5 py-0.5 text-muted">
                         {isCommunity ? 'Community' : 'TheMealDB'}
                     </span>
                 </div>
